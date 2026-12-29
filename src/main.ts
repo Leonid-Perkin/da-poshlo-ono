@@ -487,7 +487,61 @@ function show() {
       }
       if (state === "destroy") {
         title(names[modes.indexOf(mode)]!);
-        button(actions(), "Пропустить", skip);
+        const hint = el(
+          "p",
+          page,
+          "",
+          [
+            "Проведи по листу. Можно разорвать ещё дважды.",
+            "Коснись листа в точке поджига.",
+            "Потяни лист вниз к шредеру.",
+            "Нажми красную кнопку.",
+            "Нажми на лист, чтобы запустить ракету.",
+            "Укажи на листе центр притяжения.",
+          ][modes.indexOf(mode)],
+        );
+        const canvas = el("canvas", page, "sheet");
+        canvas.setAttribute(
+          "aria-label",
+          "Твоя записка. Можно использовать кнопку под ней.",
+        );
+        const row = actions();
+        const run = button(
+          row,
+          mode === "rocket"
+            ? "Запустить"
+            : mode === "blackHole"
+              ? "Поглотить"
+              : names[modes.indexOf(mode)]!,
+          () => {},
+          mode === "explosion" ? "primary red" : "primary",
+        );
+        run.disabled = true;
+        button(row, "Пропустить", skip);
+        void (async () => {
+          const { paperScene } = await import("./paper");
+          const render = undefined;
+          if (r.signal.aborted) return;
+          const scene = paperScene(
+            canvas,
+            machine.note!,
+            words().title,
+            mode,
+            () => paused,
+            settings.value.motion === "minimal",
+            next,
+            render,
+          );
+          r.own(scene.destroy);
+          run.disabled = false;
+          run.onclick = () => {
+            scene.play();
+            if (settings.value.vibrate) navigator.vibrate?.(40);
+          };
+        })().catch(() => {
+          hint.textContent =
+            "Не удалось показать эффект. Можно продолжить без него.";
+        });
       }
       if (state === "breathe") {
         title("Фух. Теперь выдыхай.");

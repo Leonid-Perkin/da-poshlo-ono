@@ -471,3 +471,17 @@ main:focus {
     height: 44px;
   }
 }
+.sheet {
+  display: block;
+  width: min(100%, 65dvh);
+  margin: auto;
+  touch-action: none;
+  cursor: crosshair;
+  filter: drop-shadow(3px 12px 12px #080f2577);
+}
+.red {
+  background: #ff7760;
+}
+[data-scene="destroy"] h1 {
+  margin-bottom: 8px;
+}
