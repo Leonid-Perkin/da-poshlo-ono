@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-*/
+coverage/
+test-results/
+playwright-report/
+.env*
+*.log
+.DS_Store
+.codex/
+docs/requirements.md
+package-lock.json
+LICENSE
