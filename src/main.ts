@@ -1,3 +1,4 @@
+import { landscape } from "./sky";
 import "./styles.css";
 import { StateMachine } from "./core/StateMachine";
 import { SceneManager } from "./core/SceneManager";
@@ -8,6 +9,7 @@ const settings = new Settings(
   () => window.localStorage,
   matchMedia("(prefers-reduced-motion: reduce)").matches,
 );
+landscape(document.querySelector("#sky")!, () => settings.value);
 const root = document.documentElement;
 function open() {
   manager.setPaused(document.hidden);

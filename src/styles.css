@@ -6,3 +6,10 @@ body {
   background: #f5f0e7;
   margin: clamp(1rem, 8vw, 8rem);
 }
+#sky {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
