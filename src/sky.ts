@@ -23,7 +23,11 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
     const p = prefs(),
       scale = Math.min(
         devicePixelRatio,
-        p.quality === "low" ? 1 : p.quality === "high" ? 2 : 1.5,
+        p.quality === "low" || (p.quality === "auto" && innerWidth < 700)
+          ? 1
+          : p.quality === "high"
+            ? 2
+            : 1.5,
       );
     width = innerWidth;
     height = innerHeight;
@@ -129,12 +133,18 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
       s.fill();
     }
     // Printed grain
-    const dots = s.getImageData(0, 0, sky.width, sky.height);
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 96;
+    const ink = tile.getContext("2d")!,
+      dots = ink.createImageData(96, 96);
     for (let i = 0; i < dots.data.length; i += 4) {
-      const d = rand() * 10 - 5;
-      for (let j = 0; j < 3; j++) dots.data[i + j] = dots.data[i + j]! + d;
+      const tone = rand() > 0.5 ? 255 : 0;
+      dots.data[i] = dots.data[i + 1] = dots.data[i + 2] = tone;
+      dots.data[i + 3] = rand() * 8;
     }
-    s.putImageData(dots, 0, 0);
+    ink.putImageData(dots, 0, 0);
+    s.fillStyle = s.createPattern(tile, "repeat")!;
+    s.fillRect(0, 0, width, height);
     draw();
   }
   function polygon(color: string, ...points: number[]) {
@@ -216,12 +226,9 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
     ctx.strokeStyle = "#c1e3ff50";
     ctx.lineWidth = 0.85;
     ctx.beginPath();
-    for (
-      let i = 0;
-      i <
+    const drops =
       storm * (simple ? 55 : slow > 4 || prefs().quality === "low" ? 180 : 560);
-      i++
-    ) {
+    for (let i = 0; i < drops; i++) {
       const k = (i % 7) + 2,
         y = (i * 673 + t * (320 + k * 55)) % (h + 80),
         x = ((((i * 179 - t * 125) % (w + 120)) + w + 120) % (w + 120)) - 40;
@@ -266,7 +273,7 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
       for (let x = 0; x < w + 5; x += 4) ctx.lineTo(x, wave(j, x));
       ctx.lineTo(w, h);
       ctx.fill();
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < Math.min(60, w / 18); i++) {
         const x = (i * 137 + j * 51 + 10 * Math.sin(t + i)) % w;
         ctx.fillStyle =
           boat && j > 1 && Math.abs(x - w * 0.5) < 60
@@ -281,9 +288,15 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
     const dt = now - last;
     if (
       !scene.paused &&
-      dt >= (prefs().quality === "low" || slow > 4 ? 32 : 15)
+      dt >=
+        (prefs().quality === "low" ||
+        slow > 4 ||
+        (width < 700 && scene.boat && prefs().quality === "auto")
+          ? 32
+          : 15)
     ) {
       if (dt > 45 && dt < 200) slow++;
+      else if (dt < 39) slow = Math.max(0, slow - 0.025);
       if (prefs().motion !== "minimal")
         time +=
           Math.min(dt, 60) * 0.001 * (prefs().motion === "full" ? 1 : 0.35);
