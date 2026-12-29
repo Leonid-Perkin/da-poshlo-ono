@@ -80,6 +80,7 @@ export function paperScene(
     dead = false,
     drag = false;
   let points: number[][] = [];
+  let pointer = -1;
   function cut() {
     const path = new Path2D();
     const pts =
@@ -204,15 +205,16 @@ export function paperScene(
       (running && (mode !== "tear" || cuts.length >= 3 || elapsed > 1400))
     )
       return;
+    pointer = e.pointerId;
     view.setPointerCapture(e.pointerId);
     drag = true;
     locate(e);
     points = [[x, y]];
   };
   view.onpointermove = (e) => {
-    if (!drag) return;
+    if (!drag || e.pointerId !== pointer) return;
     locate(e);
-    points.push([x, y]);
+    if (mode === "tear" && points.length < 2048) points.push([x, y]);
     if (!running && mode === "tear") {
       c.fillStyle = "#827867";
       c.fillRect(x - 2, y - 2, 5, 5);
@@ -228,13 +230,15 @@ export function paperScene(
     }
   };
   view.onpointerup = (e) => {
-    if (drag) {
+    if (drag && e.pointerId === pointer) {
       drag = false;
       locate(e);
       play();
     }
   };
-  view.onpointercancel = () => {
+  view.onpointercancel = (e) => {
+    if (e.pointerId !== pointer) return;
+    points = [];
     drag = false;
     if (!running) idle();
   };

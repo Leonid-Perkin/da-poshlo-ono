@@ -12,7 +12,10 @@ test("поток закрывается через 15 секунд и не по�
     connect = vi.fn();
   vi.stubGlobal("navigator", {
     mediaDevices: {
-      getUserMedia: async () => ({ getTracks: () => [{ stop }] }),
+      getUserMedia: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        return { getTracks: () => [{ stop }] };
+      },
     },
   });
   vi.stubGlobal("requestAnimationFrame", () => 1);
@@ -34,7 +37,7 @@ test("поток закрывается через 15 секунд и не по�
     },
   );
   const cancel = microphone(vi.fn(), finish);
-  await vi.advanceTimersByTimeAsync(14999);
+  await vi.advanceTimersByTimeAsync(17999);
   expect(stop).not.toHaveBeenCalled();
   expect(connect).toHaveBeenCalledWith(node);
   await vi.advanceTimersByTimeAsync(1);
