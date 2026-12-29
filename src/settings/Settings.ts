@@ -41,7 +41,7 @@ export class Settings {
     reduce = false,
   ) {
     this.#defaults = {
-      sound: false,
+      sound: true,
       volume: 40,
       softLanguage: false,
       quality: "auto",
