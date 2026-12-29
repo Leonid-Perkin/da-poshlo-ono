@@ -47,7 +47,7 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
       }
     }
     const r = Math.min(width * 0.058, height * 0.085),
-      mx = width * 0.81,
+      mx = width * 0.845,
       my = height * 0.205;
     const halo = s.createRadialGradient(mx, my, 0, mx, my, 4 * r);
     halo.addColorStop(0, "#ffdea860");
@@ -96,7 +96,14 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
           x += dx;
           y += dy;
         }
-        s.lineTo(0, y + height * 0.12);
+        s.bezierCurveTo(
+          x,
+          y + height * 0.09,
+          x * 0.48,
+          y + height * 0.095,
+          0,
+          y + height * 0.04,
+        );
         s.closePath();
         s.fill();
         s.restore();
@@ -152,7 +159,7 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
       ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = "#fff7da";
       ctx.beginPath();
-      ctx.arc(w * 0.81, h * 0.205, Math.min(w * 0.058, h * 0.085), 0, 7);
+      ctx.arc(w * 0.845, h * 0.205, Math.min(w * 0.058, h * 0.085), 0, 7);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
