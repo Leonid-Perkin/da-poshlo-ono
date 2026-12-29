@@ -628,6 +628,63 @@ function show() {
           "primary",
         );
         button(row, "Подышать ещё", () => go({ type: "repeat" }, id));
+        button(row, "Поделиться результатом", async () => {
+          modal("Карточка результата");
+          const preview = el("canvas", dialog, "preview");
+          const buttons = el("div", dialog, "actions");
+          let tall = false,
+            file: File | undefined,
+            rev = 0;
+          const format = button(buttons, "Для Stories", () => {
+            tall = !tall;
+            format.textContent = tall ? "Квадрат" : "Для Stories";
+            void draw();
+          });
+          const save = button(
+            buttons,
+            "Скачать PNG",
+            () => {
+              if (!file) return;
+              const a = document.createElement("a");
+              a.download = file.name;
+              a.href = URL.createObjectURL(file);
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+            },
+            "primary",
+          );
+          const share = button(buttons, "Поделиться", async () => {
+            if (!file) return;
+            try {
+              await navigator.share({ files: [file] });
+            } catch (e) {
+              if ((e as Error).name !== "AbortError") share.hidden = true;
+            }
+          });
+          async function draw() {
+            const version = ++rev;
+            save.disabled = true;
+            share.hidden = true;
+            try {
+              const { card } = await import("./card");
+              if (version !== rev || !dialog.open) return;
+              const ready = await card(
+                preview,
+                result.mode,
+                result.before,
+                result.after,
+                tall,
+              );
+              if (version !== rev) return;
+              file = ready;
+              save.disabled = false;
+              share.hidden = !navigator.canShare?.({ files: [file] });
+            } catch {
+              el("p", dialog, "", "Не удалось подготовить карточку.");
+            }
+          }
+          await draw();
+        });
         button(row, "На сегодня хватит", home, "ghost");
       }
       audio(settings.value, paused, sky.sun > 0);
@@ -659,3 +716,25 @@ window.addEventListener("pageshow", (e) => {
   if (e.persisted) show();
 });
 show();
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  const info = el("small", document.body, "offline");
+  navigator.serviceWorker
+    .register(import.meta.env.BASE_URL + "sw.js")
+    .then((reg) => {
+      const status = () => {
+        info.textContent = reg.waiting
+          ? "Обновление после закрытия вкладок"
+          : navigator.serviceWorker.controller
+            ? "Готово офлайн"
+            : "";
+      };
+      reg.onupdatefound = () => {
+        if (reg.installing) reg.installing.onstatechange = status;
+      };
+      navigator.serviceWorker.addEventListener("controllerchange", status);
+      status();
+    })
+    .catch(() => {
+      info.textContent = "Онлайн-режим";
+    });
+}
