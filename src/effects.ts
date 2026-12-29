@@ -11,7 +11,10 @@ export const render: Renderer = (c, p, mode, t, x, y) => {
   c.save();
   if (mode === "burn") {
     c.drawImage(p, 90, 90);
-    const radius = t * 970;
+    const radius =
+      t *
+      Math.hypot(Math.max(x - 90, 710 - x), Math.max(y - 90, 510 - y)) *
+      1.12;
     c.globalCompositeOperation = "destination-out";
     dot(x, y, radius, "#000");
     c.globalCompositeOperation = "source-atop";
@@ -36,14 +39,8 @@ export const render: Renderer = (c, p, mode, t, x, y) => {
     }
   } else if (mode === "shredder") {
     const dy = clamp(t * 1.6) * 443;
-    c.fillStyle = "#06192f";
-    c.fillRect(54, 516, 692, 30);
-    c.fillStyle = "#9acada";
-    c.fillRect(72, 526, 656, 4);
     const left = Math.max(0, 420 - dy);
-    if (left) c.drawImage(p, 0, 0, 620, left, 90, 90 + dy, 620, left);
     const offset = clamp(t * 2) * 310;
-    c.clearRect(0, 0, 800, 600);
     c.translate(0, -offset);
     c.fillStyle = "#182439";
     c.fillRect(54, 502, 692, 68);

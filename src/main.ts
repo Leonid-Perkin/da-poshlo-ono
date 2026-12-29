@@ -1,3 +1,6 @@
+import { registerOffline } from "./offline";
+import { shapes } from "./icons";
+import { feedback } from "./text";
 import { audio, effect, microphone } from "./sound";
 import "./styles.css";
 import { landscape } from "./sky";
@@ -31,24 +34,6 @@ function button(parent: HTMLElement, label: string, fn: () => void, cls = "") {
   b.onclick = fn;
   return b;
 }
-const shapes = {
-  ship: "M1 12L8 13 13 3 19 13 23 12 18 20 6 20ZM1 12L18 20M23 12L6 20M13 3V15",
-  sound: "M3 9H7L12 5V19L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19",
-  mute: "M3 9H7L12 5V19L7 15H3ZM16 10L21 15M21 10L16 15",
-  gear: "M4 7L7 4 10 5 11 2H14L15 5 18 4 21 7 19 10 22 11V14L19 15 20 18 17 21 14 19 13 22H10L9 19 6 20 3 17 5 14 2 13V10L5 9ZM15.5 12A3.5 3.5 0 1 1 8.5 12A3.5 3.5 0 1 1 15.5 12",
-  close: "M6 6L18 18M6 18L18 6",
-  arrow: "M3 12H21M14 5L21 12 14 19",
-  lock: "M5 10H19V21H5ZM8 10V7A4 4 0 0 1 16 7V10M12 14V17",
-  tear: "M10 3H4V20H9L12 15 8 11 12 7ZM15 3H20V20H13L16 15 12 11 16 7Z",
-  burn: "M12 22C2 21 3 12 7 8Q7 11 9 12Q13 8 11 2Q19 7 19 14Q19 21 12 22ZM11 21Q8 18 13 14Q17 20 13 21",
-  shredder:
-    "M6 8V2H18V8M5 15H2V8H22V15H19M5 12H19M7 16V22M11 16V20M15 16V22M18 16V19",
-  explosion: "M12 2L15 8 22 5 18 13 22 19 14 17 10 23 8 16 1 16 6 10 4 3 10 7Z",
-  rocket:
-    "M6 13Q10 3 21 3Q21 14 11 18ZM8 9L4 9 2 14 6 13M15 16L15 20 10 22 11 18M6 18L3 21M16 9A1 1 0 1 1 14 9A1 1 0 1 1 16 9",
-  blackHole:
-    "M12 12C16 9 16 17 11 17C2 17 5 4 14 6C25 8 20 23 9 21C-3 19 1 1 15 3Q19 4 21 7",
-};
 function icon(p: HTMLElement, k: keyof typeof shapes) {
   const ns = "http://www.w3.org/2000/svg",
     svg = document.createElementNS(ns, "svg"),
@@ -75,6 +60,7 @@ const header = el("header", document.body),
   footer = el("footer", document.body),
   dialog = el("dialog", document.body);
 let stopMic = () => {};
+let listening = false;
 let paused = false,
   refreshText = () => {},
   mode: (typeof modes)[number] = "tear";
@@ -82,7 +68,7 @@ const words = () => language(settings.value.softLanguage);
 function sync() {
   paused = document.hidden || dialog.open;
   sky.paused = paused;
-  audio(settings.value, paused, sky.sun > 0);
+  audio(settings.value, paused || listening, sky.sun > 0);
   manager.setPaused(paused);
   if (paused) stopMic();
 }
@@ -95,20 +81,34 @@ function modal(title: string) {
   dialog.showModal();
   sync();
 }
+let focusTarget = "";
+dialog.addEventListener("beforetoggle", () => {
+  if (!dialog.open)
+    focusTarget = document.activeElement?.getAttribute("aria-label") ?? "";
+});
 dialog.onclose = () => {
+  if (focusTarget === "Настройки")
+    header
+      .querySelector<HTMLButtonElement>('button[aria-label="Настройки"]')
+      ?.focus();
   dialog.replaceChildren();
   sync();
 };
 const home = () => {
+  stopMic();
   if (
-    (machine.note || main.querySelector("textarea")) &&
+    (machine.note ||
+      Array.from(main.querySelectorAll("textarea")).some((f) =>
+        f.value.trim(),
+      ) ||
+      main.querySelector(".chips [aria-pressed=true]")) &&
     !confirm("Удалить записку и начать заново?")
   )
     return;
   go({ type: "reset", confirmed: true });
 };
 function controls() {
-  audio(settings.value, paused, sky.sun > 0);
+  audio(settings.value, paused || listening, sky.sun > 0);
   root.dataset.motion = settings.value.motion;
   header.replaceChildren();
   footer.replaceChildren();
@@ -124,6 +124,7 @@ function controls() {
     () => {
       settings.update({ sound: !sound });
       controls();
+      header.querySelector("button")?.focus();
     },
   );
   tool(actions, "Настройки", "gear", options);
@@ -157,6 +158,7 @@ function controls() {
     () => {
       settings.update({ softLanguage: !settings.value.softLanguage });
       controls();
+      footer.querySelector<HTMLButtonElement>("[aria-pressed]")?.focus();
     },
     "ghost",
   );
@@ -209,6 +211,7 @@ function options() {
   button(dialog, "Сбросить настройки", () => {
     settings.reset();
     controls();
+    sky.refresh();
     dialog.close();
   });
 }
@@ -253,6 +256,7 @@ function show() {
           heading = el("h1", paper);
         const note: Note = {};
         const error = el("div", page, "error");
+        error.id = "note-limit";
         error.setAttribute("role", "alert");
         const submit = button(
           page,
@@ -285,12 +289,16 @@ function show() {
           field.rows = i === 1 ? 2 : 1;
           field.autocomplete = "off";
           field.spellcheck = false;
-          field.oninput = () => {
+          field.oninput = (e) => {
             note[key] = field.value;
-            effect("write");
-            const n = Array.from(segment.segment(field.value)).length;
-            counter.textContent = n + " / " + max;
+            if (e.isTrusted) effect("write");
+            let n = 0;
+            for (const part of segment.segment(field.value)) {
+              if (part.segment && ++n > max) break;
+            }
+            counter.textContent = (n > max ? max + "+" : n) + " / " + max;
             field.setAttribute("aria-invalid", String(n > max));
+            field.setAttribute("aria-describedby", "note-limit");
             submit.disabled = !!paper.querySelector("[aria-invalid=true]");
             error.textContent = submit.disabled
               ? "Сократи текст до указанного лимита."
@@ -308,7 +316,7 @@ function show() {
                 String(tag.textContent === category),
               );
             if (cat === categories.at(-1)) fields[0]!.field.focus();
-            error.textContent = "";
+            if (!submit.disabled) error.textContent = "";
           });
           b.setAttribute("aria-pressed", "false");
         }
@@ -317,7 +325,11 @@ function show() {
           fields[0]!.name.textContent = words().subject;
         };
         r.own(() => {
-          for (const { field } of fields) field.value = "";
+          for (const { field } of fields) {
+            field.oninput = null;
+            field.value = "";
+          }
+          note.subject = note.body = note.last = category = "";
         });
       }
       if (state === "before" || state === "after") {
@@ -333,7 +345,9 @@ function show() {
         input.type = "range";
         input.min = "0";
         input.max = "10";
-        input.value = "5";
+        input.value = String(
+          state === "after" ? (machine.initialRating ?? 5) : 5,
+        );
         input.setAttribute("aria-label", "Раздражение от 0 до 10");
         input.oninput = () => {
           const v = input.valueAsNumber;
@@ -380,6 +394,8 @@ function show() {
             stopMic();
             return;
           }
+          listening = true;
+          audio(settings.value, true);
           active = true;
           yell.disabled = true;
           mic.textContent = "Стоп";
@@ -390,6 +406,8 @@ function show() {
               hint.textContent = "Слушаю · до 15 секунд";
             },
             (failed) => {
+              listening = false;
+              audio(settings.value, paused);
               active = false;
               mic.textContent = "Включить микрофон";
               yell.disabled = false;
@@ -456,14 +474,22 @@ function show() {
           begin(true);
         };
         yell.onpointerup = finish;
-        yell.onpointercancel = finish;
+        yell.onpointercancel = () => {
+          if (!hold) return;
+          cancelAnimationFrame(frame);
+          active = hold = false;
+          mic.disabled = false;
+          meter(0);
+        };
         yell.onkeydown = (e) => {
           if (e.key === " " || e.key === "Enter") {
             e.preventDefault();
             begin(true);
           }
         };
-        yell.onkeyup = finish;
+        yell.onkeyup = (e) => {
+          if (e.key === " " || e.key === "Enter") finish();
+        };
         r.own(() => {
           cancelAnimationFrame(frame);
           stopMic();
@@ -523,21 +549,26 @@ function show() {
           const render =
             mode === "tear" ? undefined : (await import("./effects")).render;
           if (r.signal.aborted) return;
-          if (mode === "rocket")
-            canvas.addEventListener("launch", () => {
-              hint.textContent = words().rocket;
-            });
+          let launched = false;
+          canvas.addEventListener("launch", () => {
+            launched = true;
+            hint.textContent = words().rocket;
+          });
           const scene = paperScene(
             canvas,
             machine.note!,
             words().title,
             mode,
             () => paused,
-            settings.value.motion === "minimal",
+            settings.value.motion !== "full",
             next,
             render,
           );
           r.own(scene.destroy);
+          refreshText = () => {
+            scene.configure(words().title, settings.value.motion !== "full");
+            if (launched) hint.textContent = words().rocket;
+          };
           run.disabled = false;
           run.onclick = () => {
             scene.play();
@@ -550,12 +581,146 @@ function show() {
       }
       if (state === "breathe") {
         title("Фух. Теперь выдыхай.");
-        button(actions(), "Пропустить", next);
+        const panel = el("div", page, "panel"),
+          orb = el("div", panel, "orb"),
+          label = el("b", orb),
+          count = el("p", panel);
+        label.setAttribute("aria-live", "polite");
+        const row = actions();
+        let elapsed = 0,
+          stamp = performance.now(),
+          frame = 0,
+          halt = false,
+          free = false;
+        const pause = button(row, "Пауза", () => {
+          halt = !halt;
+          pause.textContent = halt ? "Продолжить" : "Пауза";
+        });
+        const rhythm = button(row, "Свой ритм", () => {
+          free = !free;
+          rhythm.textContent = free ? "По таймеру" : "Свой ритм";
+          pause.hidden = free;
+          leave.textContent = free ? "Готово" : "Пропустить";
+        });
+        const leave = button(row, "Пропустить", next);
+        const update = (now: number) => {
+          if (!paused && !halt && !free) elapsed += Math.min(100, now - stamp);
+          stamp = now;
+          if (elapsed >= 30000) {
+            next();
+            return;
+          }
+          const phase = elapsed % 10000;
+          const caption = free
+            ? "Дыши"
+            : halt
+              ? "Пауза"
+              : phase < 4000
+                ? "Вдох"
+                : "Выдох";
+          if (label.textContent !== caption) label.textContent = caption;
+          count.textContent = free
+            ? "Дыши так, как тебе удобно"
+            : "Цикл " +
+              (1 + Math.floor(elapsed / 10000)) +
+              " из 3 · " +
+              Math.ceil((30000 - elapsed) / 1000) +
+              " с";
+          const scale =
+            free || settings.value.motion === "minimal"
+              ? 1
+              : 0.74 +
+                0.42 * (phase < 4000 ? phase / 4000 : (10000 - phase) / 6000);
+          orb.style.transform = "scale(" + scale + ")";
+          sky.sun = 0.63 + (0.37 * elapsed) / 30000;
+          sky.storm = 0.26 * (1 - elapsed / 30000);
+          frame = requestAnimationFrame(update);
+        };
+        update(stamp);
+        r.own(() => cancelAnimationFrame(frame));
       }
       if (state === "result") {
+        sky.boat = innerHeight > 870;
+        const result = machine.result!,
+          copy = feedback(result.difference);
         title("Фух!");
-        button(actions(), "На сегодня хватит", home);
+        const p = el("div", page, "panel");
+        el("p", p, "", "Было → Стало");
+        el("div", p, "stats", result.before + "/10 → " + result.after + "/10");
+        el("h2", p, "", copy.delta);
+        el("p", p, "", copy.message);
+        effect("bird");
+        r.delay(() => effect("bird"), 360);
+        const row = el("div", p, "actions");
+        button(
+          row,
+          "Отправить ещё что-нибудь",
+          () => go({ type: "again" }, id),
+          "primary",
+        );
+        button(row, "Подышать ещё", () => go({ type: "repeat" }, id));
+        button(row, "Поделиться результатом", async () => {
+          modal("Карточка результата");
+          const preview = el("canvas", dialog, "preview");
+          const buttons = el("div", dialog, "actions");
+          let tall = false,
+            file: File | undefined,
+            rev = 0;
+          const format = button(buttons, "Для Stories", () => {
+            tall = !tall;
+            format.textContent = tall ? "Квадрат" : "Для Stories";
+            void draw();
+          });
+          const save = button(
+            buttons,
+            "Скачать PNG",
+            () => {
+              if (!file) return;
+              const a = document.createElement("a");
+              a.download = file.name;
+              a.href = URL.createObjectURL(file);
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+            },
+            "primary",
+          );
+          const share = button(buttons, "Поделиться", async () => {
+            if (!file) return;
+            try {
+              await navigator.share({ files: [file] });
+            } catch (e) {
+              if ((e as Error).name !== "AbortError") share.hidden = true;
+            }
+          });
+          async function draw() {
+            const version = ++rev;
+            save.disabled = true;
+            share.hidden = true;
+            try {
+              const { card } = await import("./card");
+              if (version !== rev || !dialog.open || !preview.isConnected)
+                return;
+              const ready = await card(
+                preview,
+                result.mode,
+                result.before,
+                result.after,
+                tall,
+              );
+              if (version !== rev || !preview.isConnected) return;
+              file = ready;
+              save.disabled = false;
+              share.hidden = !navigator.canShare?.({ files: [file] });
+            } catch {
+              if (preview.isConnected)
+                el("p", dialog, "", "Не удалось подготовить карточку.");
+            }
+          }
+          await draw();
+        });
+        button(row, "На сегодня хватит", home, "ghost");
       }
+      audio(settings.value, paused || listening, sky.sun > 0);
       refreshText();
       main.tabIndex = -1;
       main.focus({ preventScroll: true });
@@ -576,11 +741,26 @@ function show() {
 }
 document.addEventListener("visibilitychange", sync);
 window.addEventListener("pagehide", () => {
+  paused = true;
   dialog.close();
+  audio(settings.value, true);
   machine.dispatch({ type: "reset", confirmed: true }, machine.version);
   manager.close();
 });
 window.addEventListener("pageshow", (e) => {
-  if (e.persisted) show();
+  if (e.persisted) {
+    sync();
+    show();
+  }
 });
 show();
+if (
+  location.protocol !== "file:" &&
+  import.meta.env.PROD &&
+  "serviceWorker" in navigator
+) {
+  const info = el("small", document.body, "offline");
+  void registerOffline(info).catch(() => {
+    info.textContent = "Онлайн-режим";
+  });
+}
