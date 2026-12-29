@@ -94,7 +94,7 @@ export function microphone(
     stream: MediaStream | undefined,
     ctx: AudioContext | undefined,
     frame = 0;
-  const timeout = setTimeout(() => stop(false), 15000);
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   function stop(failed = false) {
     if (closed) return;
     closed = true;
@@ -106,12 +106,14 @@ export function microphone(
   }
   async function start() {
     try {
+      if (closed) return;
       const media = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (closed) {
         media.getTracks().forEach((t) => t.stop());
         return;
       }
       stream = media;
+      timeout = setTimeout(() => stop(false), 15000);
       const c = (ctx = new AudioContext()),
         node = c.createAnalyser();
       node.fftSize = 1024;

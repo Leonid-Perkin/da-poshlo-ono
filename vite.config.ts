@@ -28,6 +28,7 @@ export default defineConfig({
       apply: "build",
       writeBundle({ dir }) {
         if (!dir) return;
+        writeFileSync(join(dir, "LICENSE.txt"), readFileSync("LICENSE"));
         for (const n of [192, 512])
           writeFileSync(join(dir, "boat-" + n + ".png"), icon(n));
         const files = readdirSync(dir, { recursive: true, encoding: "utf8" })
@@ -47,7 +48,7 @@ export default defineConfig({
           'const VERSION="' +
             hash.digest("hex").slice(0, 16) +
             '", FILES=' +
-            JSON.stringify(files) +
+            JSON.stringify(files.map((file) => file.replaceAll("\\", "/"))) +
             ";\n" +
             source,
         );

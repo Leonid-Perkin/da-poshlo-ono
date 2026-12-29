@@ -1,3 +1,4 @@
+import { registerOffline } from "./offline";
 import { shapes } from "./icons";
 import { feedback } from "./text";
 import { audio, effect, microphone } from "./sound";
@@ -59,6 +60,7 @@ const header = el("header", document.body),
   footer = el("footer", document.body),
   dialog = el("dialog", document.body);
 let stopMic = () => {};
+let listening = false;
 let paused = false,
   refreshText = () => {},
   mode: (typeof modes)[number] = "tear";
@@ -66,7 +68,7 @@ const words = () => language(settings.value.softLanguage);
 function sync() {
   paused = document.hidden || dialog.open;
   sky.paused = paused;
-  audio(settings.value, paused, sky.sun > 0);
+  audio(settings.value, paused || listening, sky.sun > 0);
   manager.setPaused(paused);
   if (paused) stopMic();
 }
@@ -106,7 +108,7 @@ const home = () => {
   go({ type: "reset", confirmed: true });
 };
 function controls() {
-  audio(settings.value, paused, sky.sun > 0);
+  audio(settings.value, paused || listening, sky.sun > 0);
   root.dataset.motion = settings.value.motion;
   header.replaceChildren();
   footer.replaceChildren();
@@ -122,6 +124,7 @@ function controls() {
     () => {
       settings.update({ sound: !sound });
       controls();
+      header.querySelector("button")?.focus();
     },
   );
   tool(actions, "Настройки", "gear", options);
@@ -155,6 +158,7 @@ function controls() {
     () => {
       settings.update({ softLanguage: !settings.value.softLanguage });
       controls();
+      footer.querySelector<HTMLButtonElement>("[aria-pressed]")?.focus();
     },
     "ghost",
   );
@@ -207,6 +211,7 @@ function options() {
   button(dialog, "Сбросить настройки", () => {
     settings.reset();
     controls();
+    sky.refresh();
     dialog.close();
   });
 }
@@ -251,6 +256,7 @@ function show() {
           heading = el("h1", paper);
         const note: Note = {};
         const error = el("div", page, "error");
+        error.id = "note-limit";
         error.setAttribute("role", "alert");
         const submit = button(
           page,
@@ -286,9 +292,13 @@ function show() {
           field.oninput = (e) => {
             note[key] = field.value;
             if (e.isTrusted) effect("write");
-            const n = Array.from(segment.segment(field.value)).length;
-            counter.textContent = n + " / " + max;
+            let n = 0;
+            for (const part of segment.segment(field.value)) {
+              if (part.segment && ++n > max) break;
+            }
+            counter.textContent = (n > max ? max + "+" : n) + " / " + max;
             field.setAttribute("aria-invalid", String(n > max));
+            field.setAttribute("aria-describedby", "note-limit");
             submit.disabled = !!paper.querySelector("[aria-invalid=true]");
             error.textContent = submit.disabled
               ? "Сократи текст до указанного лимита."
@@ -306,7 +316,7 @@ function show() {
                 String(tag.textContent === category),
               );
             if (cat === categories.at(-1)) fields[0]!.field.focus();
-            error.textContent = "";
+            if (!submit.disabled) error.textContent = "";
           });
           b.setAttribute("aria-pressed", "false");
         }
@@ -335,7 +345,9 @@ function show() {
         input.type = "range";
         input.min = "0";
         input.max = "10";
-        input.value = "5";
+        input.value = String(
+          state === "after" ? (machine.initialRating ?? 5) : 5,
+        );
         input.setAttribute("aria-label", "Раздражение от 0 до 10");
         input.oninput = () => {
           const v = input.valueAsNumber;
@@ -382,6 +394,8 @@ function show() {
             stopMic();
             return;
           }
+          listening = true;
+          audio(settings.value, true);
           active = true;
           yell.disabled = true;
           mic.textContent = "Стоп";
@@ -392,6 +406,8 @@ function show() {
               hint.textContent = "Слушаю · до 15 секунд";
             },
             (failed) => {
+              listening = false;
+              audio(settings.value, paused);
               active = false;
               mic.textContent = "Включить микрофон";
               yell.disabled = false;
@@ -458,14 +474,22 @@ function show() {
           begin(true);
         };
         yell.onpointerup = finish;
-        yell.onpointercancel = finish;
+        yell.onpointercancel = () => {
+          if (!hold) return;
+          cancelAnimationFrame(frame);
+          active = hold = false;
+          mic.disabled = false;
+          meter(0);
+        };
         yell.onkeydown = (e) => {
           if (e.key === " " || e.key === "Enter") {
             e.preventDefault();
             begin(true);
           }
         };
-        yell.onkeyup = finish;
+        yell.onkeyup = (e) => {
+          if (e.key === " " || e.key === "Enter") finish();
+        };
         r.own(() => {
           cancelAnimationFrame(frame);
           stopMic();
@@ -674,7 +698,8 @@ function show() {
             share.hidden = true;
             try {
               const { card } = await import("./card");
-              if (version !== rev || !dialog.open) return;
+              if (version !== rev || !dialog.open || !preview.isConnected)
+                return;
               const ready = await card(
                 preview,
                 result.mode,
@@ -682,19 +707,20 @@ function show() {
                 result.after,
                 tall,
               );
-              if (version !== rev) return;
+              if (version !== rev || !preview.isConnected) return;
               file = ready;
               save.disabled = false;
               share.hidden = !navigator.canShare?.({ files: [file] });
             } catch {
-              el("p", dialog, "", "Не удалось подготовить карточку.");
+              if (preview.isConnected)
+                el("p", dialog, "", "Не удалось подготовить карточку.");
             }
           }
           await draw();
         });
         button(row, "На сегодня хватит", home, "ghost");
       }
-      audio(settings.value, paused, sky.sun > 0);
+      audio(settings.value, paused || listening, sky.sun > 0);
       refreshText();
       main.tabIndex = -1;
       main.focus({ preventScroll: true });
@@ -715,13 +741,17 @@ function show() {
 }
 document.addEventListener("visibilitychange", sync);
 window.addEventListener("pagehide", () => {
+  paused = true;
   dialog.close();
   audio(settings.value, true);
   machine.dispatch({ type: "reset", confirmed: true }, machine.version);
   manager.close();
 });
 window.addEventListener("pageshow", (e) => {
-  if (e.persisted) show();
+  if (e.persisted) {
+    sync();
+    show();
+  }
 });
 show();
 if (
@@ -730,23 +760,7 @@ if (
   "serviceWorker" in navigator
 ) {
   const info = el("small", document.body, "offline");
-  navigator.serviceWorker
-    .register(import.meta.env.BASE_URL + "sw.js")
-    .then((reg) => {
-      const status = () => {
-        info.textContent = reg.waiting
-          ? "Обновление после закрытия вкладок"
-          : navigator.serviceWorker.controller
-            ? "Готово офлайн"
-            : "";
-      };
-      reg.onupdatefound = () => {
-        if (reg.installing) reg.installing.onstatechange = status;
-      };
-      navigator.serviceWorker.addEventListener("controllerchange", status);
-      status();
-    })
-    .catch(() => {
-      info.textContent = "Онлайн-режим";
-    });
+  void registerOffline(info).catch(() => {
+    info.textContent = "Онлайн-режим";
+  });
 }
