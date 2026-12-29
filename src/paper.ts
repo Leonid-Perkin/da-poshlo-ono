@@ -68,8 +68,8 @@ export function paperScene(
 ) {
   view.width = 800;
   view.height = 600;
-  const c = view.getContext("2d")!,
-    paper = sheet(note, title);
+  const c = view.getContext("2d")!;
+  let paper = sheet(note, title);
   const cuts: Path2D[] = [];
   let frame = 0,
     last = 0,
@@ -80,6 +80,7 @@ export function paperScene(
     dead = false,
     drag = false;
   let points: number[][] = [];
+  let pointer = -1;
   function cut() {
     const path = new Path2D();
     const pts =
@@ -176,6 +177,7 @@ export function paperScene(
     }
     if (running) return;
     running = true;
+    if (mode === "rocket") view.dispatchEvent(new Event("launch"));
     last = performance.now();
     if (mode !== "tear") effect(mode);
     frame = requestAnimationFrame(tick);
@@ -203,15 +205,16 @@ export function paperScene(
       (running && (mode !== "tear" || cuts.length >= 3 || elapsed > 1400))
     )
       return;
+    pointer = e.pointerId;
     view.setPointerCapture(e.pointerId);
     drag = true;
     locate(e);
     points = [[x, y]];
   };
   view.onpointermove = (e) => {
-    if (!drag) return;
+    if (!drag || e.pointerId !== pointer) return;
     locate(e);
-    points.push([x, y]);
+    if (mode === "tear" && points.length < 2048) points.push([x, y]);
     if (!running && mode === "tear") {
       c.fillStyle = "#827867";
       c.fillRect(x - 2, y - 2, 5, 5);
@@ -227,18 +230,29 @@ export function paperScene(
     }
   };
   view.onpointerup = (e) => {
-    if (drag) {
+    if (drag && e.pointerId === pointer) {
       drag = false;
       locate(e);
       play();
     }
   };
-  view.onpointercancel = () => {
+  view.onpointercancel = (e) => {
+    if (e.pointerId !== pointer) return;
+    points = [];
     drag = false;
     if (!running) idle();
   };
   return {
     play,
+    configure(label: string, simplify: boolean) {
+      minimal = simplify;
+      if (label !== title) {
+        title = label;
+        paper.width = 0;
+        paper = sheet(note, title);
+        if (!running) idle();
+      }
+    },
     destroy() {
       dead = true;
       cancelAnimationFrame(frame);
