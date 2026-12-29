@@ -15,7 +15,8 @@
     "test:unit": "vitest run tests/unit",
     "build": "vite build",
     "test:e2e": "playwright test",
-    "secrets": "node scripts/scan.mjs"
+    "secrets": "node scripts/scan.mjs",
+    "portable": "node scripts/portable.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

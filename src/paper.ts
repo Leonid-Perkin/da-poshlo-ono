@@ -68,8 +68,8 @@ export function paperScene(
 ) {
   view.width = 800;
   view.height = 600;
-  const c = view.getContext("2d")!,
-    paper = sheet(note, title);
+  const c = view.getContext("2d")!;
+  let paper = sheet(note, title);
   const cuts: Path2D[] = [];
   let frame = 0,
     last = 0,
@@ -240,6 +240,15 @@ export function paperScene(
   };
   return {
     play,
+    configure(label: string, simplify: boolean) {
+      minimal = simplify;
+      if (label !== title) {
+        title = label;
+        paper.width = 0;
+        paper = sheet(note, title);
+        if (!running) idle();
+      }
+    },
     destroy() {
       dead = true;
       cancelAnimationFrame(frame);

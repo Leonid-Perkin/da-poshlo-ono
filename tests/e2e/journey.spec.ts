@@ -73,3 +73,63 @@ test("шесть сценариев и приватность", async ({
   }
   expect(leaks).toEqual([]);
 });
+test("голос, отказ, позднее разрешение, клавиатура и повтор", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let attempts = 0;
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          if (!attempts++) throw Error("denied");
+          return new Promise((resolve) => {
+            document.addEventListener(
+              "late",
+              () =>
+                resolve({
+                  getTracks: () => [
+                    {
+                      stop() {
+                        document.documentElement.dataset.stopped = "yes";
+                      },
+                    },
+                  ],
+                }),
+              { once: true },
+            );
+          });
+        },
+      },
+    });
+  });
+  await page.goto(url);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Меня заебало");
+  await click("Работа");
+  await click("Дальше");
+  await click("Подтвердить");
+  await click("Включить микрофон");
+  await expect(page.getByText(/Микрофон недоступен/)).toBeVisible();
+  await click("Включить микрофон");
+  await click("Пропустить");
+  await page.evaluate(() => document.dispatchEvent(new Event("late")));
+  await expect(page.locator("html")).toHaveAttribute("data-stopped", "yes");
+  await click("Разорвать");
+  await click("Пропустить");
+  await click("Пауза");
+  await click("Продолжить");
+  await click("Свой ритм");
+  await click("Готово");
+  await click("Подтвердить");
+  await click("Подышать ещё");
+  await click("Пропустить");
+  await click("Подтвердить");
+  await click("Отправить ещё что-нибудь");
+  await click("Учёба");
+  await click("Дальше");
+  await click("Подтвердить");
+  await page.locator(".yell").press("Space");
+  await expect(page.locator(".options")).toBeVisible();
+});

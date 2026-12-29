@@ -1,6 +1,6 @@
 import type { Preferences } from "./settings/Settings";
 export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
-  const ctx = canvas.getContext("2d")!;
+  const ctx = canvas.getContext("2d", { alpha: false })!;
   let seed = 45,
     width = 0,
     height = 0,
@@ -19,6 +19,7 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
   const sky = document.createElement("canvas"),
     s = sky.getContext("2d")!;
   function resize() {
+    if (!innerHeight || !innerWidth) return;
     const p = prefs(),
       scale = Math.min(
         devicePixelRatio,
@@ -163,6 +164,35 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
+    // Separate drifting banks above the painted ridges.
+    for (let i = 0; i < 5; i++) {
+      const drift = Math.sin(t * (0.18 + i * 0.033)) * 0.037;
+      ctx.save();
+      ctx.translate(
+        w * ((i % 2 ? 0.94 : 0.08) + drift),
+        h * (0.31 + i * 0.092),
+      );
+      ctx.scale(Math.min(w / 900, 1.4), h / 860);
+      ctx.fillStyle = sun > 0.5 ? "#fff7e354" : "#6683ad22";
+      ctx.beginPath();
+      ctx.moveTo(-235, 28);
+      ctx.bezierCurveTo(-210, -12, -166, -9, -124, -4);
+      ctx.bezierCurveTo(-92, -68, -18, -73, 13, -21);
+      ctx.bezierCurveTo(57, -48, 107, -21, 122, 6);
+      ctx.quadraticCurveTo(188, -3, 233, 28);
+      ctx.quadraticCurveTo(0, 48, -235, 28);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (sun > 0.5) {
+      const x = w * 0.845,
+        y = h * 0.205;
+      const light = ctx.createRadialGradient(x, y, 1, x, y, w * 0.55);
+      light.addColorStop(0, "#fff8cd88");
+      light.addColorStop(1, "#fff8cd00");
+      ctx.fillStyle = light;
+      ctx.fillRect(0, 0, w, h);
+    }
     const simple = prefs().motion !== "full";
     if (!simple && storm > 0.7 && Math.sin(t * 1.6) > 0.96) {
       ctx.globalAlpha = (Math.sin(t * 1.6) - 0.96) * 12;
@@ -246,6 +276,7 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
       }
     }
   }
+  let previous = "";
   function loop(now: number) {
     const dt = now - last;
     if (
@@ -257,7 +288,9 @@ export function landscape(canvas: HTMLCanvasElement, prefs: () => Preferences) {
         time +=
           Math.min(dt, 60) * 0.001 * (prefs().motion === "full" ? 1 : 0.35);
       last = now;
-      draw();
+      const key = [scene.storm, scene.sun, scene.boat, time].join("-");
+      if (key !== previous) draw();
+      previous = key;
     }
     frame = requestAnimationFrame(loop);
   }

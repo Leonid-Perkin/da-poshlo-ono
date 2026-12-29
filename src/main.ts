@@ -1,3 +1,4 @@
+import { shapes } from "./icons";
 import { feedback } from "./text";
 import { audio, effect, microphone } from "./sound";
 import "./styles.css";
@@ -32,24 +33,6 @@ function button(parent: HTMLElement, label: string, fn: () => void, cls = "") {
   b.onclick = fn;
   return b;
 }
-const shapes = {
-  ship: "M1 12L8 13 13 3 19 13 23 12 18 20 6 20ZM1 12L18 20M23 12L6 20M13 3V15",
-  sound: "M3 9H7L12 5V19L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19",
-  mute: "M3 9H7L12 5V19L7 15H3ZM16 10L21 15M21 10L16 15",
-  gear: "M4 7L7 4 10 5 11 2H14L15 5 18 4 21 7 19 10 22 11V14L19 15 20 18 17 21 14 19 13 22H10L9 19 6 20 3 17 5 14 2 13V10L5 9ZM15.5 12A3.5 3.5 0 1 1 8.5 12A3.5 3.5 0 1 1 15.5 12",
-  close: "M6 6L18 18M6 18L18 6",
-  arrow: "M3 12H21M14 5L21 12 14 19",
-  lock: "M5 10H19V21H5ZM8 10V7A4 4 0 0 1 16 7V10M12 14V17",
-  tear: "M10 3H4V20H9L12 15 8 11 12 7ZM15 3H20V20H13L16 15 12 11 16 7Z",
-  burn: "M12 22C2 21 3 12 7 8Q7 11 9 12Q13 8 11 2Q19 7 19 14Q19 21 12 22ZM11 21Q8 18 13 14Q17 20 13 21",
-  shredder:
-    "M6 8V2H18V8M5 15H2V8H22V15H19M5 12H19M7 16V22M11 16V20M15 16V22M18 16V19",
-  explosion: "M12 2L15 8 22 5 18 13 22 19 14 17 10 23 8 16 1 16 6 10 4 3 10 7Z",
-  rocket:
-    "M6 13Q10 3 21 3Q21 14 11 18ZM8 9L4 9 2 14 6 13M15 16L15 20 10 22 11 18M6 18L3 21M16 9A1 1 0 1 1 14 9A1 1 0 1 1 16 9",
-  blackHole:
-    "M12 12C16 9 16 17 11 17C2 17 5 4 14 6C25 8 20 23 9 21C-3 19 1 1 15 3Q19 4 21 7",
-};
 function icon(p: HTMLElement, k: keyof typeof shapes) {
   const ns = "http://www.w3.org/2000/svg",
     svg = document.createElementNS(ns, "svg"),
@@ -96,13 +79,27 @@ function modal(title: string) {
   dialog.showModal();
   sync();
 }
+let focusTarget = "";
+dialog.addEventListener("beforetoggle", () => {
+  if (!dialog.open)
+    focusTarget = document.activeElement?.getAttribute("aria-label") ?? "";
+});
 dialog.onclose = () => {
+  if (focusTarget === "Настройки")
+    header
+      .querySelector<HTMLButtonElement>('button[aria-label="Настройки"]')
+      ?.focus();
   dialog.replaceChildren();
   sync();
 };
 const home = () => {
+  stopMic();
   if (
-    (machine.note || main.querySelector("textarea")) &&
+    (machine.note ||
+      Array.from(main.querySelectorAll("textarea")).some((f) =>
+        f.value.trim(),
+      ) ||
+      main.querySelector(".chips [aria-pressed=true]")) &&
     !confirm("Удалить записку и начать заново?")
   )
     return;
@@ -286,9 +283,9 @@ function show() {
           field.rows = i === 1 ? 2 : 1;
           field.autocomplete = "off";
           field.spellcheck = false;
-          field.oninput = () => {
+          field.oninput = (e) => {
             note[key] = field.value;
-            effect("write");
+            if (e.isTrusted) effect("write");
             const n = Array.from(segment.segment(field.value)).length;
             counter.textContent = n + " / " + max;
             field.setAttribute("aria-invalid", String(n > max));
@@ -318,7 +315,11 @@ function show() {
           fields[0]!.name.textContent = words().subject;
         };
         r.own(() => {
-          for (const { field } of fields) field.value = "";
+          for (const { field } of fields) {
+            field.oninput = null;
+            field.value = "";
+          }
+          note.subject = note.body = note.last = category = "";
         });
       }
       if (state === "before" || state === "after") {
@@ -524,21 +525,26 @@ function show() {
           const render =
             mode === "tear" ? undefined : (await import("./effects")).render;
           if (r.signal.aborted) return;
-          if (mode === "rocket")
-            canvas.addEventListener("launch", () => {
-              hint.textContent = words().rocket;
-            });
+          let launched = false;
+          canvas.addEventListener("launch", () => {
+            launched = true;
+            hint.textContent = words().rocket;
+          });
           const scene = paperScene(
             canvas,
             machine.note!,
             words().title,
             mode,
             () => paused,
-            settings.value.motion === "minimal",
+            settings.value.motion !== "full",
             next,
             render,
           );
           r.own(scene.destroy);
+          refreshText = () => {
+            scene.configure(words().title, settings.value.motion !== "full");
+            if (launched) hint.textContent = words().rocket;
+          };
           run.disabled = false;
           run.onclick = () => {
             scene.play();
@@ -602,7 +608,7 @@ function show() {
               : 0.74 +
                 0.42 * (phase < 4000 ? phase / 4000 : (10000 - phase) / 6000);
           orb.style.transform = "scale(" + scale + ")";
-          sky.sun = 0.4 + (0.6 * elapsed) / 30000;
+          sky.sun = 0.63 + (0.37 * elapsed) / 30000;
           sky.storm = 0.26 * (1 - elapsed / 30000);
           frame = requestAnimationFrame(update);
         };
@@ -610,6 +616,7 @@ function show() {
         r.own(() => cancelAnimationFrame(frame));
       }
       if (state === "result") {
+        sky.boat = innerHeight > 870;
         const result = machine.result!,
           copy = feedback(result.difference);
         title("Фух!");
@@ -709,6 +716,7 @@ function show() {
 document.addEventListener("visibilitychange", sync);
 window.addEventListener("pagehide", () => {
   dialog.close();
+  audio(settings.value, true);
   machine.dispatch({ type: "reset", confirmed: true }, machine.version);
   manager.close();
 });
@@ -716,7 +724,11 @@ window.addEventListener("pageshow", (e) => {
   if (e.persisted) show();
 });
 show();
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+if (
+  location.protocol !== "file:" &&
+  import.meta.env.PROD &&
+  "serviceWorker" in navigator
+) {
   const info = el("small", document.body, "offline");
   navigator.serviceWorker
     .register(import.meta.env.BASE_URL + "sw.js")
