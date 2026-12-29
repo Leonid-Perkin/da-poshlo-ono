@@ -485,3 +485,24 @@ main:focus {
 [data-scene="destroy"] h1 {
   margin-bottom: 8px;
 }
+.orb {
+  border-radius: 50%;
+  width: min(190px, 52vw);
+  aspect-ratio: 1;
+  margin: 38px auto;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 35% 22%, #fff5ce, #addbf1 75%);
+  box-shadow:
+    0 0 0 12px #caedff21,
+    0 0 0 25px #caedff15,
+    0 0 70px #ffdfa459;
+  color: var(--ink);
+  font: 700 40px var(--script);
+}
+.stats {
+  font-size: clamp(28px, 6vw, 56px);
+  color: var(--gold);
+  font-weight: 800;
+  margin-bottom: 12px;
+}

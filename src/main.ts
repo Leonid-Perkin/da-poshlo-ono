@@ -1,3 +1,4 @@
+import { feedback } from "./text";
 import { audio, effect, microphone } from "./sound";
 import "./styles.css";
 import { landscape } from "./sky";
@@ -550,12 +551,86 @@ function show() {
       }
       if (state === "breathe") {
         title("Фух. Теперь выдыхай.");
-        button(actions(), "Пропустить", next);
+        const panel = el("div", page, "panel"),
+          orb = el("div", panel, "orb"),
+          label = el("b", orb),
+          count = el("p", panel);
+        label.setAttribute("aria-live", "polite");
+        const row = actions();
+        let elapsed = 0,
+          stamp = performance.now(),
+          frame = 0,
+          halt = false,
+          free = false;
+        const pause = button(row, "Пауза", () => {
+          halt = !halt;
+          pause.textContent = halt ? "Продолжить" : "Пауза";
+        });
+        const rhythm = button(row, "Свой ритм", () => {
+          free = !free;
+          rhythm.textContent = free ? "По таймеру" : "Свой ритм";
+          pause.hidden = free;
+          leave.textContent = free ? "Готово" : "Пропустить";
+        });
+        const leave = button(row, "Пропустить", next);
+        const update = (now: number) => {
+          if (!paused && !halt && !free) elapsed += Math.min(100, now - stamp);
+          stamp = now;
+          if (elapsed >= 30000) {
+            next();
+            return;
+          }
+          const phase = elapsed % 10000;
+          const caption = free
+            ? "Дыши"
+            : halt
+              ? "Пауза"
+              : phase < 4000
+                ? "Вдох"
+                : "Выдох";
+          if (label.textContent !== caption) label.textContent = caption;
+          count.textContent = free
+            ? "Дыши так, как тебе удобно"
+            : "Цикл " +
+              (1 + Math.floor(elapsed / 10000)) +
+              " из 3 · " +
+              Math.ceil((30000 - elapsed) / 1000) +
+              " с";
+          const scale =
+            free || settings.value.motion === "minimal"
+              ? 1
+              : 0.74 +
+                0.42 * (phase < 4000 ? phase / 4000 : (10000 - phase) / 6000);
+          orb.style.transform = "scale(" + scale + ")";
+          sky.sun = 0.4 + (0.6 * elapsed) / 30000;
+          sky.storm = 0.26 * (1 - elapsed / 30000);
+          frame = requestAnimationFrame(update);
+        };
+        update(stamp);
+        r.own(() => cancelAnimationFrame(frame));
       }
       if (state === "result") {
+        const result = machine.result!,
+          copy = feedback(result.difference);
         title("Фух!");
-        button(actions(), "На сегодня хватит", home);
+        const p = el("div", page, "panel");
+        el("p", p, "", "Было → Стало");
+        el("div", p, "stats", result.before + "/10 → " + result.after + "/10");
+        el("h2", p, "", copy.delta);
+        el("p", p, "", copy.message);
+        effect("bird");
+        r.delay(() => effect("bird"), 360);
+        const row = el("div", p, "actions");
+        button(
+          row,
+          "Отправить ещё что-нибудь",
+          () => go({ type: "again" }, id),
+          "primary",
+        );
+        button(row, "Подышать ещё", () => go({ type: "repeat" }, id));
+        button(row, "На сегодня хватит", home, "ghost");
       }
+      audio(settings.value, paused, sky.sun > 0);
       refreshText();
       main.tabIndex = -1;
       main.focus({ preventScroll: true });
