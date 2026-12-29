@@ -176,6 +176,7 @@ export function paperScene(
     }
     if (running) return;
     running = true;
+    if (mode === "rocket") view.dispatchEvent(new Event("launch"));
     last = performance.now();
     if (mode !== "tear") effect(mode);
     frame = requestAnimationFrame(tick);

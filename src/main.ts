@@ -520,8 +520,13 @@ function show() {
         button(row, "Пропустить", skip);
         void (async () => {
           const { paperScene } = await import("./paper");
-          const render = undefined;
+          const render =
+            mode === "tear" ? undefined : (await import("./effects")).render;
           if (r.signal.aborted) return;
+          if (mode === "rocket")
+            canvas.addEventListener("launch", () => {
+              hint.textContent = words().rocket;
+            });
           const scene = paperScene(
             canvas,
             machine.note!,
