@@ -1,7 +1,7 @@
 {
   "name": "da-poshlo-ono",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -15,13 +15,16 @@
     "test:unit": "vitest run tests/unit",
     "build": "vite build",
     "test:e2e": "playwright test",
-    "secrets": "node scripts/scan.mjs"
+    "secrets": "node scripts/scan.mjs",
+    "portable": "node scripts/portable.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
+    "@types/pngjs": "6.0.5",
     "eslint": "10.17.0",
+    "pngjs": "7.0.0",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
     "typescript-eslint": "8.79.0",

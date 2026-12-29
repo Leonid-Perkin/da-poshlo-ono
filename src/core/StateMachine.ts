@@ -61,6 +61,9 @@ export class StateMachine {
   get note() {
     return this.#note && { ...this.#note };
   }
+  get initialRating() {
+    return this.#before;
+  }
   get result() {
     if (
       this.#state !== "result" ||
