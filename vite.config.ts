@@ -1,2 +1,5 @@
 import { defineConfig } from "vite";
-export default defineConfig({ base: "/da-poshlo-ono/" });
+export default defineConfig({
+  build: { assetsInlineLimit: 0 },
+  base: "/da-poshlo-ono/",
+});
