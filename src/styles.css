@@ -1,0 +1,8 @@
+body {
+  font:
+    1rem system-ui,
+    sans-serif;
+  color: #25242a;
+  background: #f5f0e7;
+  margin: clamp(1rem, 8vw, 8rem);
+}
