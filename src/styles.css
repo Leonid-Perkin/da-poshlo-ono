@@ -453,3 +453,21 @@ header button {
     padding-block: 8px;
   }
 }
+.yell {
+  margin: 20px auto 40px;
+  touch-action: none;
+  user-select: none;
+  max-width: 85%;
+}
+main:focus {
+  outline: none;
+}
+@media (max-width: 370px) {
+  .logo {
+    font-size: 19px;
+  }
+  .round {
+    width: 44px;
+    height: 44px;
+  }
+}

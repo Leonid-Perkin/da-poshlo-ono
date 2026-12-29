@@ -1,3 +1,4 @@
+import { audio, effect, microphone } from "./sound";
 import "./styles.css";
 import { landscape } from "./sky";
 import { StateMachine, modes, type Note } from "./core/StateMachine";
@@ -73,7 +74,7 @@ function tool(
 const header = el("header", document.body),
   footer = el("footer", document.body),
   dialog = el("dialog", document.body);
-const stopMic = () => {};
+let stopMic = () => {};
 let paused = false,
   refreshText = () => {},
   mode: (typeof modes)[number] = "tear";
@@ -81,6 +82,7 @@ const words = () => language(settings.value.softLanguage);
 function sync() {
   paused = document.hidden || dialog.open;
   sky.paused = paused;
+  audio(settings.value, paused, sky.sun > 0);
   manager.setPaused(paused);
   if (paused) stopMic();
 }
@@ -106,6 +108,7 @@ const home = () => {
   go({ type: "reset", confirmed: true });
 };
 function controls() {
+  audio(settings.value, paused, sky.sun > 0);
   root.dataset.motion = settings.value.motion;
   header.replaceChildren();
   footer.replaceChildren();
@@ -284,6 +287,7 @@ function show() {
           field.spellcheck = false;
           field.oninput = () => {
             note[key] = field.value;
+            effect("write");
             const n = Array.from(segment.segment(field.value)).length;
             counter.textContent = n + " / " + max;
             field.setAttribute("aria-invalid", String(n > max));
@@ -350,7 +354,124 @@ function show() {
       }
       if (state === "release") {
         title("Теперь выпусти пар!");
-        button(actions(), "Пропустить", skip);
+        const p = el("div", page, "panel"),
+          message = el(
+            "p",
+            p,
+            "",
+            "Удерживай кнопку или нажми один раз. Можно просто сказать пару слов.",
+          );
+        const yell = button(
+          p,
+          "АААААААА!",
+          () => {
+            if (!active && !ended) begin(false);
+          },
+          "primary yell",
+        );
+        const hint = el(
+          "p",
+          p,
+          "",
+          "Голос обрабатывается здесь, без записи. Достаточно обычной речи.",
+        );
+        const mic = button(p, "Включить микрофон", () => {
+          if (active) {
+            stopMic();
+            return;
+          }
+          active = true;
+          yell.disabled = true;
+          mic.textContent = "Стоп";
+          hint.textContent = "Ожидаю микрофон…";
+          stopMic = microphone(
+            (v) => {
+              meter(v);
+              hint.textContent = "Слушаю · до 15 секунд";
+            },
+            (failed) => {
+              active = false;
+              mic.textContent = "Включить микрофон";
+              yell.disabled = false;
+              meter(0);
+              hint.textContent = failed
+                ? "Микрофон недоступен. Используй кнопку выше."
+                : "Микрофон выключен.";
+            },
+          );
+        });
+        let active = false,
+          ended = false,
+          hold = false,
+          frame = 0;
+        function meter(n: number) {
+          sky.storm = 0.16 + n * 0.84;
+          yell.style.transform =
+            "scale(" +
+            (1 + n * (settings.value.motion === "full" ? 0.28 : 0.04)) +
+            ")";
+        }
+        function finish() {
+          if (!hold) return;
+          hold = false;
+          ended = true;
+          cancelAnimationFrame(frame);
+          meter(1);
+          message.textContent = "Фух!";
+          effect("thunder");
+          r.delay(() => {
+            if (!paused) next();
+            else {
+              ended = false;
+              active = false;
+              mic.disabled = false;
+              meter(0);
+            }
+          }, 570);
+        }
+        function begin(manual: boolean) {
+          if (active || ended) return;
+          active = hold = true;
+          mic.disabled = true;
+          const t = performance.now();
+          function tick() {
+            if (paused) {
+              hold = active = false;
+              mic.disabled = false;
+              meter(0);
+              return;
+            }
+            const progress = Math.min(
+              1,
+              (performance.now() - t) / (manual ? 2300 : 900),
+            );
+            meter(progress);
+            if (progress === 1) finish();
+            else frame = requestAnimationFrame(tick);
+          }
+          tick();
+        }
+        yell.onpointerdown = (e) => {
+          yell.setPointerCapture(e.pointerId);
+          begin(true);
+        };
+        yell.onpointerup = finish;
+        yell.onpointercancel = finish;
+        yell.onkeydown = (e) => {
+          if (e.key === " " || e.key === "Enter") {
+            e.preventDefault();
+            begin(true);
+          }
+        };
+        yell.onkeyup = finish;
+        r.own(() => {
+          cancelAnimationFrame(frame);
+          stopMic();
+          stopMic = () => {};
+        });
+        const row = actions();
+        button(row, "Дальше", next, "primary");
+        button(row, "Пропустить", skip);
       }
       if (state === "choose") {
         title("Как попрощаемся?");
