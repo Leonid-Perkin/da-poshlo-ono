@@ -27,11 +27,11 @@ for (const url of [
         };
     });
     await page.goto(url);
-    await expect(page.getByRole("status")).toHaveText(
-      "Основа приложения готова",
-    );
+    await expect(
+      page.getByRole("button", { name: "Меня заебало" }),
+    ).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-scene", "welcome");
-    await expect(page.locator("body")).toHaveCSS("color", "rgb(37, 36, 42)");
+    await expect(page.locator("body")).toHaveCSS("color", "rgb(248, 248, 242)");
     await expect(
       page.locator('meta[http-equiv="Content-Security-Policy"]'),
     ).toHaveAttribute("content", /object-src 'none'/);
