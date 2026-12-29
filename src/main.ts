@@ -739,6 +739,15 @@ function show() {
     },
   });
 }
+function unlockAudio() {
+  audio(settings.value, paused || listening, sky.sun > 0);
+  if (navigator.userActivation?.hasBeenActive) {
+    document.removeEventListener("click", unlockAudio);
+    document.removeEventListener("keydown", unlockAudio);
+  }
+}
+document.addEventListener("click", unlockAudio);
+document.addEventListener("keydown", unlockAudio);
 document.addEventListener("visibilitychange", sync);
 window.addEventListener("pagehide", () => {
   paused = true;

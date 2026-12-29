@@ -26,7 +26,7 @@ test("only whitelisted fields persist", () => {
   expect(new Settings(open).value).toEqual({
     volume: 0,
     quality: "low",
-    sound: false,
+    sound: true,
     motion: "full",
     softLanguage: false,
     vibrate: false,
@@ -60,4 +60,14 @@ test("storage unavailable or full", () => {
     s.reset();
     expect(s.value.volume).toBe(40);
   }
+});
+
+test("sound defaults to on and preserves explicit mute", () => {
+  const { open } = fixture();
+  const s = new Settings(open);
+  expect(s.value.sound).toBe(true);
+  s.update({ sound: false });
+  expect(new Settings(open).value.sound).toBe(false);
+  s.reset();
+  expect(s.value.sound).toBe(true);
 });
